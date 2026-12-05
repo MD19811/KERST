@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De Gezellekes Kerstquiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --nacht:#101c40; --nacht2:#1b2c63; --nacht3:#26397a;
+    --room:#fff1d0; --room-dim:#d9cba6;
+    --rood:#c8283a; --groen:#2f8f5b; --goud:#f3b83b;
+    --c0:#d62839; --c1:#2f9e5e; --c2:#2a6fdb; --c3:#e8a317; --c4:#8e44ad; --c5:#139aa8;
+    --kop:'Fraunces', Georgia, 'Times New Roman', serif;
+    --tekst:'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:var(--tekst); font-weight:500; color:var(--room);
+    background:radial-gradient(ellipse at 50% -10%, var(--nacht3) 0%, var(--nacht2) 35%, var(--nacht) 100%) fixed;
+    min-height:100vh; overflow-x:hidden;
+  }
+  #sneeuw{position:fixed;inset:0;pointer-events:none;z-index:0}
+  #sneeuw i{position:absolute;top:-10px;border-radius:50%;background:#fff;animation:val linear infinite}
+  @keyframes val{to{transform:translate(var(--dx),105vh)}}
+  @media (prefers-reduced-motion:reduce){#sneeuw{display:none}}
+
+  .screen{display:none;position:relative;z-index:1;max-width:980px;margin:0 auto;padding:20px 16px 40px}
+  .screen.active{display:block}
+  h1,h2,h3{font-family:var(--kop);font-weight:900;margin:0;line-height:1.1}
+  h2{font-size:clamp(1.5rem,4.5vw,2.3rem)}
+  p{line-height:1.5}
+
+  .btn{
+    font:800 1.15rem var(--tekst); color:#fff; background:var(--rood);
+    border:0; border-radius:14px; padding:14px 28px; cursor:pointer;
+    box-shadow:0 5px 0 #8d1624; transition:transform .08s, box-shadow .08s;
+  }
+  .btn:hover{filter:brightness(1.08)}
+  .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #8d1624}
+  .btn:disabled{background:#5b6590;box-shadow:0 5px 0 #3c4468;cursor:not-allowed;filter:none}
+  .btn.groen{background:var(--groen);box-shadow:0 5px 0 #1d5e3a}
+  .btn.groen:active{box-shadow:0 1px 0 #1d5e3a}
+  .btn.big{font-size:1.4rem;padding:18px 40px}
+  .linkknop{background:none;border:0;color:var(--room-dim);font:700 .95rem var(--tekst);text-decoration:underline;cursor:pointer;padding:10px}
+  :focus-visible{outline:3px solid var(--goud);outline-offset:3px}
+
+  #intro{text-align:center}
+  .cover{display:inline-block;padding:10px;border-radius:18px;background:var(--room);box-shadow:0 20px 50px rgba(0,0,0,.5);margin-bottom:22px}
+  .cover img{display:block;max-width:100%;max-height:calc(100vh - 190px);border-radius:10px}
+
+  .kaart{background:rgba(255,241,208,.08);border:2px solid rgba(255,241,208,.25);border-radius:20px;padding:26px;max-width:520px;margin:6vh auto 0;text-align:center}
+  .kaart h2{margin-bottom:8px}
+  .kaart p{color:var(--room-dim);margin:6px 0 18px}
+  input[type=text],input[type=password]{
+    width:100%;font:800 1.3rem var(--tekst);text-align:center;padding:14px;border-radius:12px;
+    border:3px solid var(--goud);background:var(--room);color:var(--nacht);margin-bottom:16px
+  }
+  .fout{color:#ffb4bd;font-weight:800;min-height:1.4em;margin:0 0 10px}
+  .kaart .fout{color:#ffb4bd}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0}
+  .chip{background:var(--room);color:var(--nacht);font-weight:800;padding:6px 14px;border-radius:999px}
+
+  .qkop{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--room-dim);margin-bottom:8px}
+  .bar{height:12px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin-bottom:18px}
+  .bar i{display:block;height:100%;width:100%;background:var(--goud);transform-origin:left}
+  .vraagtekst{margin-bottom:18px;text-align:center}
+  .raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .opt{
+    position:relative;display:flex;align-items:center;gap:12px;text-align:left;min-height:84px;
+    font:800 clamp(1rem,3.6vw,1.35rem) var(--tekst);color:#fff;border:0;border-radius:16px;padding:14px 16px;
+    cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.35);transition:transform .08s,opacity .2s;
+  }
+  .opt:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+  .opt .sym{font-size:1.7rem;width:1.6em;text-align:center;flex:none;opacity:.95}
+  .opt.c0{background:var(--c0)}.opt.c1{background:var(--c1)}.opt.c2{background:var(--c2)}
+  .opt.c3{background:var(--c3)}.opt.c4{background:var(--c4)}.opt.c5{background:var(--c5)}
+  .opt.dim{opacity:.35}
+  .opt.gekozen{outline:4px solid #fff;outline-offset:2px}
+  .opt.juist{outline:5px solid #fff;outline-offset:2px}
+  .opt.statisch{cursor:default}
+  .opt.statisch:active{transform:none;box-shadow:0 5px 0 rgba(0,0,0,.35)}
+  .opt .tel{margin-left:auto;font-size:1.1rem;background:rgba(0,0,0,.28);border-radius:999px;padding:2px 12px}
+  .hint{text-align:center;color:var(--room-dim);margin-top:16px;font-weight:700}
+
+  .groot{font-family:var(--kop);font-weight:900;font-size:clamp(2.2rem,9vw,4rem);text-align:center;margin:8px 0}
+  .punten{font-family:var(--kop);font-weight:900;font-size:clamp(1.8rem,7vw,3rem);color:var(--goud);text-align:center}
+  .klein{text-align:center;color:var(--room-dim);font-weight:700}
+  .bord{list-style:none;margin:18px auto;padding:0;max-width:560px}
+  .bord li{display:flex;gap:12px;align-items:center;padding:10px 16px;margin-bottom:8px;background:rgba(255,241,208,.1);border-radius:12px;font-weight:800}
+  .bord li.ik{background:var(--goud);color:var(--nacht)}
+  .bord .pl{width:2.2em;text-align:center;font-family:var(--kop);font-size:1.2rem}
+  .bord .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bord .sc{font-variant-numeric:tabular-nums}
+
+  .status{display:flex;gap:10px;align-items:center;justify-content:center;font-weight:800;margin-bottom:10px}
+  .stip{width:12px;height:12px;border-radius:50%;background:#58d68d}
+  .stip.uit{background:#e0b04a}
+  .deellink{display:flex;gap:8px;max-width:560px;margin:0 auto;align-items:flex-start}
+  .deellink input{margin:0;font-size:1rem;text-align:left}
+  .actie{text-align:center;margin-top:22px}
+  .podium{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:20px 0}
+  .podium div{flex:1;max-width:170px;text-align:center;border-radius:14px 14px 0 0;padding:12px 6px;font-weight:800;color:var(--nacht)}
+  .podium .p1{background:var(--goud);height:190px}.podium .p2{background:#d5dbe8;height:150px}.podium .p3{background:#cf9a63;height:120px}
+  .podium b{display:block;font-family:var(--kop);font-size:1.6rem}
+  @media (max-width:520px){.raster{gap:8px}.opt{min-height:72px;padding:10px 12px}.kaart{padding:18px}}
+</style>
+</head>
+<body>
+<div id="sneeuw" aria-hidden="true"></div>
+
+<section id="intro" class="screen active">
+  <div class="cover"><img src="intro.jpg" alt="De Gezellekes Kerstgame – avontuur in kerstsfeer!"></div>
+  <div><button class="btn big" id="btnSpelen">Meedoen met de quiz</button></div>
+  <div><button class="linkknop" id="btnAdmin">Admin (Marvin)</button></div>
+</section>
+
+<section id="naam" class="screen">
+  <div class="kaart">
+    <h2>Hoe heet jij?</h2>
+    <p>Typ je naam in zodat iedereen je op het scorebord ziet.</p>
+    <input type="text" id="naamInput" maxlength="20" placeholder="Jouw naam" autocomplete="nickname" aria-label="Jouw naam">
+    <p class="fout" id="naamFout"></p>
+    <button class="btn groen" id="btnNaamOk">Meedoen</button>
+    <div><button class="linkknop" data-terug>Terug</button></div>
+  </div>
+</section>
+
+<section id="adminLogin" class="screen">
+  <div class="kaart">
+    <h2>Admin: Marvin</h2>
+    <p>Voer het wachtwoord in om de quiz te leiden.</p>
+    <input type="password" id="pwInput" placeholder="Wachtwoord" aria-label="Wachtwoord">
+    <p class="fout" id="pwFout"></p>
+    <button class="btn" id="btnPwOk">Quiz openen</button>
+    <div><button class="linkknop" data-terug>Terug</button></div>
+  </div>
+</section>
+
+<section id="speler" class="screen"><div id="spelerInhoud"></div></section>
+<section id="host" class="screen"><div id="hostInhoud"></div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+"use strict";
+/* ============ INSTELLINGEN ============ */
+const CONFIG = {
+  SUPABASE_URL: 'https://rgdwadkdgwbnqoxoyzph.supabase.co',
+  SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJnZHdhZGtkZ3dibnFveG95enBoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0OTIyMzcsImV4cCI6MjExMjA2ODIzN30.4weJuJyfPqw6rNEzxtrpt4rxOtqO7W9Kmi9xSuiEB88'  // publieke anon-sleutel: veilig in de browser
+};
+const SYMBOLEN = ['▲','◆','●','■','★','♥'];
+const MEDAILLE = ['🥇','🥈','🥉'];
+const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
+
+/* ============ HULPFUNCTIES ============ */
+const $ = s => document.querySelector(s);
+function el(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(props || {})){
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()){ if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid)); }
+  return e;
+}
+function mount(id, ...kids){ $(id).replaceChildren(...kids); }
+function toon(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  window.scrollTo(0,0);
+}
+const plaats = i => MEDAILLE[i] || (i+1) + '.';
+function ss(k, v){ try{ if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); }catch(e){} return null; }
+function pid(){
+  try { let v = localStorage.getItem('kerstquiz-pid'); if (!v){ v = crypto.randomUUID(); localStorage.setItem('kerstquiz-pid', v); } return v; }
+  catch(e){ return window.__pid || (window.__pid = crypto.randomUUID()); }
+}
+
+let timerId = null;
+function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
+function startTimer(balk, tekst, totaal, over){
+  stopTimer();
+  const einde = performance.now() + over*1000;
+  const tik = () => {
+    const rest = Math.max(0, (einde - performance.now())/1000);
+    balk.style.transform = 'scaleX(' + (rest/totaal) + ')';
+    tekst.textContent = Math.ceil(rest) + ' s';
+    if (rest <= 0) stopTimer();
+  };
+  tik(); timerId = setInterval(tik, 100);
+}
+function bordLijst(rij, mijnId){
+  return el('ol', {class:'bord'}, rij.map((r,i) =>
+    el('li', {class: r.id === mijnId ? 'ik' : ''},
+      el('span',{class:'pl'}, plaats(i)), el('span',{class:'nm'}, r.name), el('span',{class:'sc'}, r.score + ' pt'))));
+}
+
+/* sneeuw */
+(function(){
+  const c = $('#sneeuw');
+  for (let i=0;i<45;i++){
+    const f = document.createElement('i'), s = 3 + Math.random()*5;
+    f.style.cssText = 'left:'+Math.random()*100+'%;width:'+s+'px;height:'+s+'px;animation-duration:'+(8+Math.random()*12)+'s;animation-delay:-'+Math.random()*15+'s;--dx:'+(Math.random()*80-40)+'px;opacity:'+(.35+Math.random()*.5);
+    c.append(f);
+  }
+})();
+
+/* ============ GEDEELDE SYNC MET SUPABASE ============ */
+let rol = null, state = null, players = [], offset = 0, lastSig = '', syncGestart = false, refreshSeq = 0, verbindingOk = true;
+
+async function syncOffset(){
+  const t0 = Date.now();
+  const {data} = await sb.rpc('kerst_now');
+  const t1 = Date.now();
+  if (typeof data === 'number') offset = data - (t0 + t1)/2;
+}
+const serverNu = () => Date.now() + offset;
+function resterend(){
+  if (!state || !state.q_started_at) return 0;
+  return state.q_seconds - (serverNu() - Date.parse(state.q_started_at))/1000;
+}
+async function refresh(force){
+  const seq = ++refreshSeq;
+  const [s, p] = await Promise.all([
+    sb.from('kerst_state').select('*').eq('id', 1).single(),
+    sb.from('kerst_players').select('id,name,score,total_ms').order('score', {ascending:false})
+  ]);
+  if (seq !== refreshSeq) return;
+  const ok = !(s.error || p.error);
+  if (ok !== verbindingOk){ verbindingOk = ok; if (rol === 'host') renderHost(); }
+  if (!ok) return;
+  const sig = JSON.stringify([s.data, p.data]);
+  state = s.data;
+  players = p.data.sort((a,b) => b.score - a.score || a.total_ms - b.total_ms || a.name.localeCompare(b.name));
+  if (sig === lastSig && !force) return;
+  lastSig = sig;
+  render();
+}
+function startSync(){
+  if (syncGestart){ refresh(true); return; }
+  syncGestart = true;
+  refresh(true);
+  sb.channel('kerst-quiz')
+    .on('postgres_changes', {event:'*', schema:'public', table:'kerst_state'}, () => refresh())
+    .on('postgres_changes', {event:'*', schema:'public', table:'kerst_players'}, () => refresh())
+    .subscribe();
+  setInterval(refresh, 2500);   // vangnet als realtime even wegvalt
+}
+function render(){ if (rol === 'speler') renderSpeler(); else if (rol === 'host') renderHost(); }
+
+/* ============ NAVIGATIE ============ */
+$('#btnSpelen').onclick = () => { toon('naam'); $('#naamInput').focus(); };
+$('#btnAdmin').onclick = () => { toon('adminLogin'); $('#pwInput').focus(); };
+document.querySelectorAll('[data-terug]').forEach(b => b.onclick = () => toon('intro'));
+$('#naamInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnNaamOk').click(); });
+$('#pwInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnPwOk').click(); });
+$('#btnNaamOk').onclick = () => {
+  const n = $('#naamInput').value.trim();
+  if (!n){ $('#naamFout').textContent = 'Typ eerst je naam in.'; return; }
+  startSpeler(n);
+};
+$('#btnPwOk').onclick = () => loginAdmin($('#pwInput').value);
+
+/* =====================================================================
+   SPELER
+   ===================================================================== */
+let mijnNaam = '', mijnId = '', gekozen = false, vraagGezien = -1, mijnKeuze = null, rSeq = 0;
+
+async function startSpeler(naam){
+  $('#naamFout').textContent = '';
+  const {data, error} = await sb.rpc('kerst_join', {p_name:naam, p_id:pid()});
+  if (error){ $('#naamFout').textContent = error.message; return; }
+  mijnNaam = data.name; mijnId = data.id; rol = 'speler';
+  ss('kerstquiz-rol', 'speler'); ss('kerstquiz-naam', mijnNaam);
+  await syncOffset();
+  toon('speler');
+  mount('#spelerInhoud', el('div',{class:'kaart'}, el('h2',{},'Even geduld'), el('p',{},'Verbinden met de quiz…')));
+  startSync();
+}
+
+async function renderSpeler(){
+  const seq = ++rSeq, s = state;
+  stopTimer();
+  if (!players.some(p => p.id === mijnId)){
+    if (s.phase === 'lobby'){ await sb.rpc('kerst_join', {p_name:mijnNaam, p_id:mijnId}); return; }
+    mount('#spelerInhoud', el('div',{class:'kaart'}, el('h2',{},'Je doet niet mee'),
+      el('p',{}, 'Je staat niet (meer) in dit spel. Wacht tot Marvin een nieuw spel start.')));
+    return;
+  }
+  if (s.phase === 'lobby'){
+    vraagGezien = -1;
+    mount('#spelerInhoud', el('div',{class:'kaart'},
+      el('h2',{}, 'Welkom, ' + mijnNaam + '!'),
+      el('p',{}, 'Je doet mee. Marvin start het spel zodra iedereen er is.'),
+      el('div',{class:'chips'}, players.map(p => el('span',{class:'chip'}, p.name))),
+      el('p',{}, players.length + (players.length === 1 ? ' speler' : ' spelers') + ' aanwezig')));
+  }
+  else if (s.phase === 'question'){
+    if (vraagGezien !== s.q_index){
+      const r = await sb.rpc('kerst_my_result', {p_id:mijnId, p_q:s.q_index});
+      if (seq !== rSeq) return;
+      gekozen = false; mijnKeuze = null;
+      if (r.data && r.data.choice != null){ gekozen = true; mijnKeuze = r.data.choice; }
+      vraagGezien = s.q_index;
+      toonVraag(s);
+    } else if (!$('#spelerInhoud .raster')) toonVraag(s);
+  }
+  else if (s.phase === 'reveal'){
+    const r = await sb.rpc('kerst_my_result', {p_id:mijnId, p_q:s.q_index});
+    if (seq !== rSeq) return;
+    toonUitslag(s, r.data || {choice:null, points:0});
+  }
+  else if (s.phase === 'final'){
+    const i = players.findIndex(p => p.id === mijnId);
+    mount('#spelerInhoud',
+      el('h2',{style:'text-align:center'}, 'Einde van de quiz!'),
+      el('div',{class:'groot'}, i < 3 ? MEDAILLE[i] + ' Plaats ' + (i+1) : 'Plaats ' + (i+1)),
+      el('div',{class:'punten'}, players[i].score + ' punten'),
+      bordLijst(players.slice(0,10), mijnId),
+      el('p',{class:'klein'}, 'Vrolijk kerstfeest! 🎄'));
+  }
+}
+function toonVraag(s){
+  const balk = el('i'), tl = el('span');
+  const raster = el('div',{class:'raster'}, s.q_options.map((o,i) =>
+    el('button',{class:'opt c'+i, 'data-i':i, onclick:() => kies(s.q_index, i)},
+      el('span',{class:'sym','aria-hidden':'true'}, SYMBOLEN[i]), el('span',{}, o))));
+  mount('#spelerInhoud',
+    el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
+    el('div',{class:'bar'}, balk),
+    el('h2',{class:'vraagtekst'}, s.q_text),
+    raster,
+    el('p',{class:'hint', id:'pHint'}, 'Hoe sneller je antwoordt, hoe meer punten!'));
+  startTimer(balk, tl, s.q_seconds, Math.max(0, resterend()));
+  if (gekozen) markeer(mijnKeuze);
+}
+async function kies(idx, i){
+  if (gekozen) return;
+  markeer(i);
+  const {data, error} = await sb.rpc('kerst_submit', {p_id:mijnId, p_q:idx, p_choice:i});
+  const h = $('#pHint');
+  if (h && (error || !data || !data.ok)) h.textContent = 'Dit antwoord kwam te laat of kon niet worden doorgegeven.';
+}
+function markeer(i){
+  gekozen = true; mijnKeuze = i;
+  document.querySelectorAll('#spelerInhoud .opt').forEach(b => {
+    b.disabled = true;
+    b.classList.add(Number(b.dataset.i) === i ? 'gekozen' : 'dim');
+  });
+  const h = $('#pHint'); if (h) h.textContent = 'Antwoord verstuurd! Wachten op de anderen…';
+}
+function toonUitslag(s, r){
+  const juist = r.choice != null && r.choice === s.correct;
+  const rank = players.findIndex(p => p.id === mijnId) + 1;
+  const me = players.find(p => p.id === mijnId);
+  mount('#spelerInhoud',
+    el('div',{class:'groot'}, juist ? 'Juist! 🎉' : (r.choice == null ? 'Te laat! ⏰' : 'Helaas 😬')),
+    el('div',{class:'punten'}, '+' + (r.points || 0) + ' punten'),
+    el('p',{class:'klein'}, juist ? 'Snel gedaan!' : 'Het juiste antwoord was: ' + s.q_options[s.correct]),
+    el('p',{class:'klein'}, 'Jouw score: ' + me.score + ' · plaats ' + rank + ' van ' + players.length),
+    bordLijst(players.slice(0,5), mijnId),
+    el('p',{class:'hint'}, s.q_index === s.total - 1 ? 'Wachten op de eindstand…' : 'Wachten op de volgende vraag…'));
+}
+
+/* =====================================================================
+   HOST (Marvin)
+   ===================================================================== */
+let adminPw = '', hFout = '', revealVoor = -1, klaarVoor = -1, revealT = null;
+
+async function loginAdmin(pw){
+  $('#pwFout').textContent = '';
+  const {data, error} = await sb.rpc('kerst_admin_check', {p_pw:pw});
+  if (error){ $('#pwFout').textContent = 'Verbinden mislukt: ' + error.message; return; }
+  if (data !== true){ $('#pwFout').textContent = 'Dat wachtwoord klopt niet.'; return; }
+  adminPw = pw; rol = 'host';
+  ss('kerstquiz-rol', 'host'); ss('kerstquiz-pw', pw);
+  await syncOffset();
+  toon('host');
+  startSync();
+}
+async function admin(fn, extra){
+  const {error} = await sb.rpc(fn, Object.assign({p_pw:adminPw}, extra || {}));
+  hFout = error ? error.message : '';
+  await refresh(true);
+}
+
+function renderHost(){
+  if (rol !== 'host' || !state) return;
+  stopTimer();
+  const s = state;
+  const status = el('div',{class:'status'}, el('span',{class:'stip' + (verbindingOk ? '' : ' uit')}),
+    el('span',{}, verbindingOk ? 'Quiz is online' : 'Verbinding verbroken…'));
+  const fout = hFout ? el('p',{class:'fout',style:'text-align:center'}, hFout) : null;
+  const n = players.length;
+
+  if (s.phase !== 'question'){ revealVoor = -1; klaarVoor = -1; clearTimeout(revealT); }
+
+  if (s.phase === 'lobby'){
+    const link = location.origin + location.pathname;
+    const inp = el('input',{type:'text', value:link, readonly:'readonly', 'aria-label':'Link voor de spelers'});
+    mount('#hostInhoud', status, fout,
+      el('h2',{style:'text-align:center'}, 'Wachtkamer'),
+      el('p',{class:'klein'}, 'Laat de spelers deze pagina openen en hun naam intypen:'),
+      el('div',{class:'deellink'}, inp, el('button',{class:'btn', onclick:() => { inp.select(); try{ navigator.clipboard.writeText(link); }catch(e){} }}, 'Kopieer')),
+      el('div',{class:'chips'}, players.map(p => el('span',{class:'chip'}, p.name))),
+      el('p',{class:'klein'}, n + (n === 1 ? ' speler' : ' spelers') + ' aangemeld'),
+      el('div',{class:'actie'}, el('button',{class:'btn groen big', disabled: n === 0 ? 'disabled' : null, onclick:() => admin('kerst_admin_start')}, 'Start game')),
+      n ? el('div',{class:'actie',style:'margin-top:8px'}, el('button',{class:'linkknop', onclick:() => { if (confirm('Alle spelers verwijderen?')) admin('kerst_admin_reset', {p_clear:true}); }}, 'Alle spelers wissen')) : null);
+  }
+
+  else if (s.phase === 'question'){
+    const balk = el('i'), tl = el('span');
+    const rest = Math.max(0, resterend());
+    mount('#hostInhoud', status, fout,
+      el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
+      el('div',{class:'bar'}, balk),
+      el('h2',{class:'vraagtekst'}, s.q_text),
+      el('div',{class:'raster'}, s.q_options.map((o,i) =>
+        el('div',{class:'opt statisch c'+i}, el('span',{class:'sym','aria-hidden':'true'}, SYMBOLEN[i]), el('span',{}, o)))),
+      el('p',{class:'hint'}, s.answered + ' van ' + n + ' spelers hebben geantwoord'),
+      el('div',{class:'actie'}, el('button',{class:'btn', onclick:() => admin('kerst_admin_reveal')}, 'Toon antwoord nu')));
+    startTimer(balk, tl, s.q_seconds, rest);
+    // automatisch afsluiten: bij tijd op, of zodra iedereen geantwoord heeft
+    if (revealVoor !== s.q_index){
+      revealVoor = s.q_index; clearTimeout(revealT);
+      revealT = setTimeout(() => admin('kerst_admin_reveal'), rest*1000 + 800);
+    }
+    if (n > 0 && s.answered >= n && klaarVoor !== s.q_index){
+      klaarVoor = s.q_index;
+      setTimeout(() => admin('kerst_admin_reveal'), 700);
+    }
+  }
+
+  else if (s.phase === 'reveal'){
+    const laatste = s.q_index === s.total - 1;
+    mount('#hostInhoud', status, fout,
+      el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), el('span',{}, 'Antwoord')),
+      el('h2',{class:'vraagtekst'}, s.q_text),
+      el('div',{class:'raster'}, s.q_options.map((o,i) =>
+        el('div',{class:'opt statisch c'+i + (i === s.correct ? ' juist' : ' dim'), 'aria-label': (i === s.correct ? 'Juist antwoord: ' : '') + o},
+          el('span',{class:'sym','aria-hidden':'true'}, i === s.correct ? '✓' : SYMBOLEN[i]), el('span',{}, o), el('span',{class:'tel'}, String(s.counts ? s.counts[i] : 0))))),
+      el('h3',{style:'text-align:center;margin-top:24px'}, 'Tussenstand'),
+      bordLijst(players.slice(0,8), null),
+      el('div',{class:'actie'}, el('button',{class:'btn groen big', onclick:() => admin('kerst_admin_next')}, laatste ? 'Toon eindstand' : 'Volgende vraag')));
+  }
+
+  else if (s.phase === 'final'){
+    const klas = ['p2','p1','p3'], idx = [1,0,2];
+    mount('#hostInhoud', status, fout,
+      el('h2',{style:'text-align:center'}, 'Eindstand 🎄'),
+      el('div',{class:'podium'}, idx.map((r,i) => players[r] ?
+        el('div',{class:klas[i]}, el('b',{}, MEDAILLE[r]), players[r].name, el('br'), players[r].score + ' pt') : null)),
+      bordLijst(players, null),
+      el('div',{class:'actie'},
+        el('button',{class:'btn', onclick:() => admin('kerst_admin_reset')}, 'Nieuw spel met dezelfde spelers'),
+        el('div',{}, el('button',{class:'linkknop', onclick:() => { if (confirm('Alle spelers verwijderen?')) admin('kerst_admin_reset', {p_clear:true}); }}, 'Alle spelers wissen'))));
+  }
+}
+
+/* ============ HERSTEL NA VERVERSEN ============ */
+(async function herstel(){
+  const r = ss('kerstquiz-rol');
+  if (r === 'speler' && ss('kerstquiz-naam')) startSpeler(ss('kerstquiz-naam'));
+  else if (r === 'host' && ss('kerstquiz-pw')) loginAdmin(ss('kerstquiz-pw'));
+})();
+</script>
+</body>
+</html>
