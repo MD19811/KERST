@@ -107,11 +107,19 @@
   .podium div{flex:1;max-width:170px;text-align:center;border-radius:14px 14px 0 0;padding:12px 6px;font-weight:800;color:var(--nacht)}
   .podium .p1{background:var(--goud);height:190px}.podium .p2{background:#d5dbe8;height:150px}.podium .p3{background:#cf9a63;height:120px}
   .podium b{display:block;font-family:var(--kop);font-size:1.6rem}
+  .geluid{position:fixed;top:10px;right:10px;z-index:5;display:flex;gap:8px}
+  .geluid button{position:relative;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,241,208,.45);background:rgba(16,28,64,.75);color:var(--room);font-size:1.3rem;cursor:pointer;display:grid;place-items:center}
+  .geluid button.uit{opacity:.55}
+  .geluid button.uit::after{content:"";position:absolute;width:30px;height:3px;background:var(--rood);border-radius:2px;transform:rotate(-45deg)}
   @media (max-width:520px){.raster{gap:8px}.opt{min-height:72px;padding:10px 12px}.kaart{padding:18px}}
 </style>
 </head>
 <body>
 <div id="sneeuw" aria-hidden="true"></div>
+<div class="geluid">
+  <button id="btnMuziek" type="button" aria-label="Kerstmuziek aan of uit" title="Kerstmuziek">🎵</button>
+  <button id="btnEffecten" type="button" aria-label="Geluidseffecten aan of uit" title="Geluidseffecten">🔔</button>
+</div>
 
 <section id="intro" class="screen active">
   <div class="cover"><img src="intro.jpg" alt="De Gezellekes Kerstgame – avontuur in kerstsfeer!"></div>
@@ -156,6 +164,140 @@ const SYMBOLEN = ['▲','◆','●','■','★','♥'];
 const MEDAILLE = ['🥇','🥈','🥉'];
 const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
 
+/* ============ GELUID & KERSTMUZIEK (Web Audio, geen bestanden nodig) ============ */
+const Geluid = (() => {
+  let ctx = null, muziekBus = null, fxBus = null, ruis = null, tmr = null, lusStart = 0, idx = 0, duckAan = false, lied = null, vorigeFase = null;
+  const lees = k => { try{ return localStorage.getItem(k) !== '0'; }catch(e){ return true; } };
+  const bewaar = (k, v) => { try{ localStorage.setItem(k, v ? '1' : '0'); }catch(e){} };
+  let muziekAan = lees('kerstquiz-muziek'), effectenAan = lees('kerstquiz-effecten');
+
+  const noot = n => {
+    const m = n.match(/^([A-G])(#?)(\d)$/);
+    const s = {C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]] + (m[2] ? 1 : 0);
+    return 440 * Math.pow(2, (12 * (Number(m[3]) + 1) + s - 69) / 12);
+  };
+  function init(){
+    if (ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    const master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    muziekBus = ctx.createGain(); muziekBus.connect(master);
+    fxBus = ctx.createGain(); fxBus.gain.value = 0.9; fxBus.connect(master);
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ruis = buf;
+    zetMuziekVolume();
+  }
+  function zetMuziekVolume(){
+    if (!ctx) return;
+    muziekBus.gain.setTargetAtTime(muziekAan ? (duckAan ? 0.14 : 0.5) : 0, ctx.currentTime, 0.35);
+  }
+  function toon(bus, type, f, t, dur, vol, f2){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.05);
+  }
+  const klok = (bus, f, t, dur, vol) => { toon(bus,'sine',f,t,dur,vol); toon(bus,'sine',f*2.76,t,dur*0.5,vol*0.35); toon(bus,'sine',f*5.4,t,dur*0.25,vol*0.12); };
+  const doosje = (bus, f, t, dur, vol) => { toon(bus,'sine',f,t,dur,vol); toon(bus,'sine',f*2,t,dur*0.6,vol*0.28); toon(bus,'sine',f*3,t,dur*0.35,vol*0.1); };
+  function bellen(bus, t, vol, dur){
+    const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = ruis; hp.type = 'highpass'; hp.frequency.value = 5500;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(hp); hp.connect(g); g.connect(bus); s.start(t); s.stop(t + dur + 0.05);
+  }
+
+  /* Jingle Bells (refrein, 2x) gevolgd door We Wish You a Merry Christmas; beide traditioneel/vrij van rechten */
+  function bouwLied(){
+    const ev = []; let t = 0;
+    const sectie = (tekst, spb, okt, bassen, maat, stap, schitter) => {
+      const t0 = t; let u = t0;
+      tekst.trim().split(/\s+/).forEach(tok => {
+        const [n, b] = tok.split(':'), len = parseFloat(b);
+        if (n !== 'R') ev.push({t:u, k:'m', f:noot(n)*okt, d:len*spb});
+        u += len * spb;
+      });
+      bassen.forEach((r, i) => { for (let b = 0; b < maat; b += stap) ev.push({t:t0 + (i*maat + b)*spb, k:'b', f:noot(r), d:spb*1.8}); });
+      if (schitter) for (let k = 0; k < bassen.length * maat; k++) ev.push({t:t0 + k*spb, k:'s'});
+      t = u;
+    };
+    const A  = 'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4';
+    const B1 = 'F4:1 F4:1 F4:1 F4:1 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2';
+    const B2 = 'F4:1 F4:1 F4:1 F4:1 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4';
+    const W  = 'G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 ' +
+               'B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2 R:1';
+    sectie(A + ' ' + B1, 60/150, 2, ['C3','C3','C3','C3','F3','C3','G2','G2'], 4, 2, true);
+    sectie(A + ' ' + B2, 60/150, 2, ['C3','C3','C3','C3','F3','C3','G2','C3'], 4, 2, true);
+    sectie(W, 60/112, 2, ['G3','C3','D3','D3','G3','C3','D3','G3'], 3, 3, false);
+    ev.sort((a, b) => a.t - b.t);
+    return {ev, len: t + 0.6};
+  }
+  function speel(e, abs){
+    if (e.k === 'm') doosje(muziekBus, e.f, abs, Math.min(1.6, Math.max(0.6, e.d * 1.5)), 0.2);
+    else if (e.k === 'b') toon(muziekBus, 'triangle', e.f, abs, e.d, 0.22);
+    else bellen(muziekBus, abs, 0.05, 0.12);
+  }
+  function plan(){
+    if (!ctx || !lied) return;
+    const nu = ctx.currentTime;
+    for (;;){
+      const e = lied.ev[idx], abs = lusStart + e.t;
+      if (abs > nu + 0.8) break;
+      if (abs >= nu - 0.05) speel(e, abs);
+      idx++;
+      if (idx >= lied.ev.length){ idx = 0; lusStart += lied.len; }
+    }
+  }
+  function startMuziek(){
+    if (!ctx || tmr) return;
+    if (!lied) lied = bouwLied();
+    lusStart = ctx.currentTime + 0.15; idx = 0;
+    tmr = setInterval(plan, 250); plan();
+  }
+  function stopMuziek(){ if (tmr){ clearInterval(tmr); tmr = null; } }
+
+  function sfx(naam){
+    if (!ctx || !effectenAan || ctx.state !== 'running') return;
+    const t = ctx.currentTime + 0.01;
+    switch (naam){
+      case 'klik':  toon(fxBus,'sine',700,t,0.07,0.22,450); break;
+      case 'kies':  toon(fxBus,'triangle',523,t,0.12,0.3); toon(fxBus,'triangle',784,t+0.07,0.18,0.3); break;
+      case 'tik':   toon(fxBus,'sine',1100,t,0.05,0.16); break;
+      case 'bel':   klok(fxBus,1319,t,0.9,0.28); break;
+      case 'vraag': bellen(fxBus,t,0.18,0.5); klok(fxBus,1047,t+0.02,0.9,0.26); klok(fxBus,1568,t+0.14,0.9,0.18); break;
+      case 'juist': [523,659,784,1047].forEach((f,i) => klok(fxBus,f,t+i*0.09,0.8,0.26)); break;
+      case 'fout':  toon(fxBus,'triangle',260,t,0.5,0.32,110); break;
+      case 'laat':  toon(fxBus,'sine',140,t,0.35,0.4,60); break;
+      case 'fanfare':
+        [392,523,659,784].forEach((f,i) => { toon(fxBus,'triangle',f,t+i*0.14,0.3,0.28); klok(fxBus,f*2,t+i*0.14,0.9,0.18); });
+        [523,659,784,1047].forEach(f => { toon(fxBus,'triangle',f,t+0.6,1.6,0.2); klok(fxBus,f*2,t+0.6,1.8,0.15); });
+        bellen(fxBus,t+0.6,0.2,0.8); break;
+    }
+  }
+  function knoppen(){
+    $('#btnMuziek').classList.toggle('uit', !muziekAan);
+    $('#btnMuziek').setAttribute('aria-pressed', String(muziekAan));
+    $('#btnEffecten').classList.toggle('uit', !effectenAan);
+    $('#btnEffecten').setAttribute('aria-pressed', String(effectenAan));
+  }
+  return {
+    start(){ init(); if (!ctx) return; if (ctx.state === 'suspended') ctx.resume(); if (muziekAan) startMuziek(); },
+    sfx,
+    fase(f){
+      duckAan = (f === 'question'); zetMuziekVolume();
+      if (f === 'final' && vorigeFase !== 'final') sfx('fanfare');
+      vorigeFase = f;
+    },
+    wisselMuziek(){ muziekAan = !muziekAan; bewaar('kerstquiz-muziek', muziekAan); init(); zetMuziekVolume(); if (ctx){ ctx.resume && ctx.resume(); muziekAan ? startMuziek() : stopMuziek(); } knoppen(); },
+    wisselEffecten(){ effectenAan = !effectenAan; bewaar('kerstquiz-effecten', effectenAan); init(); if (ctx && ctx.resume) ctx.resume(); knoppen(); },
+    knoppen
+  };
+})();
+
 /* ============ HULPFUNCTIES ============ */
 const $ = s => document.querySelector(s);
 function el(tag, props, ...kids){
@@ -169,7 +311,7 @@ function el(tag, props, ...kids){
   for (const kid of kids.flat()){ if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid)); }
   return e;
 }
-function mount(id, ...kids){ $(id).replaceChildren(...kids); }
+function mount(id, ...kids){ $(id).replaceChildren(...kids.flat().filter(k => k != null && k !== false)); }
 function toon(id){
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
   window.scrollTo(0,0);
@@ -183,13 +325,16 @@ function pid(){
 
 let timerId = null;
 function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
+let tikSec = null;
 function startTimer(balk, tekst, totaal, over){
   stopTimer();
   const einde = performance.now() + over*1000;
   const tik = () => {
     const rest = Math.max(0, (einde - performance.now())/1000);
     balk.style.transform = 'scaleX(' + (rest/totaal) + ')';
-    tekst.textContent = Math.ceil(rest) + ' s';
+    const sec = Math.ceil(rest);
+    tekst.textContent = sec + ' s';
+    if (sec !== tikSec){ tikSec = sec; if (sec > 0 && sec <= 5) Geluid.sfx('tik'); }
     if (rest <= 0) stopTimer();
   };
   tik(); timerId = setInterval(tik, 100);
@@ -233,7 +378,13 @@ async function refresh(force){
   if (seq !== refreshSeq) return;
   const ok = !(s.error || p.error);
   if (ok !== verbindingOk){ verbindingOk = ok; if (rol === 'host') renderHost(); }
-  if (!ok) return;
+  if (!ok){
+    if (!state && rol){
+      mount(rol === 'host' ? '#hostInhoud' : '#spelerInhoud', el('div',{class:'kaart'},
+        el('h2',{}, 'Geen verbinding'), el('p',{}, 'De quizgegevens konden niet worden geladen: ' + (s.error || p.error).message)));
+    }
+    return;
+  }
   const sig = JSON.stringify([s.data, p.data]);
   state = s.data;
   players = p.data.sort((a,b) => b.score - a.score || a.total_ms - b.total_ms || a.name.localeCompare(b.name));
@@ -251,7 +402,7 @@ function startSync(){
     .subscribe();
   setInterval(refresh, 2500);   // vangnet als realtime even wegvalt
 }
-function render(){ if (rol === 'speler') renderSpeler(); else if (rol === 'host') renderHost(); }
+function render(){ if (state) Geluid.fase(state.phase); if (rol === 'speler') renderSpeler(); else if (rol === 'host') renderHost(); }
 
 /* ============ NAVIGATIE ============ */
 $('#btnSpelen').onclick = () => { toon('naam'); $('#naamInput').focus(); };
@@ -265,17 +416,23 @@ $('#btnNaamOk').onclick = () => {
   startSpeler(n);
 };
 $('#btnPwOk').onclick = () => loginAdmin($('#pwInput').value);
+$('#btnMuziek').onclick = () => Geluid.wisselMuziek();
+$('#btnEffecten').onclick = () => Geluid.wisselEffecten();
+Geluid.knoppen();
+document.addEventListener('pointerdown', () => Geluid.start(), {passive:true});
+document.addEventListener('click', e => { if (e.target.closest('.btn, .linkknop')) Geluid.sfx('klik'); });
 
 /* =====================================================================
    SPELER
    ===================================================================== */
-let mijnNaam = '', mijnId = '', gekozen = false, vraagGezien = -1, mijnKeuze = null, rSeq = 0;
+let mijnNaam = '', mijnId = '', gekozen = false, vraagGezien = -1, mijnKeuze = null, rSeq = 0, uitslagGeluid = -1;
 
 async function startSpeler(naam){
   $('#naamFout').textContent = '';
   const {data, error} = await sb.rpc('kerst_join', {p_name:naam, p_id:pid()});
   if (error){ $('#naamFout').textContent = error.message; return; }
   mijnNaam = data.name; mijnId = data.id; rol = 'speler';
+  Geluid.sfx('bel');
   ss('kerstquiz-rol', 'speler'); ss('kerstquiz-naam', mijnNaam);
   await syncOffset();
   toon('speler');
@@ -293,7 +450,7 @@ async function renderSpeler(){
     return;
   }
   if (s.phase === 'lobby'){
-    vraagGezien = -1;
+    vraagGezien = -1; uitslagGeluid = -1;
     mount('#spelerInhoud', el('div',{class:'kaart'},
       el('h2',{}, 'Welkom, ' + mijnNaam + '!'),
       el('p',{}, 'Je doet mee. Marvin start het spel zodra iedereen er is.'),
@@ -307,6 +464,7 @@ async function renderSpeler(){
       gekozen = false; mijnKeuze = null;
       if (r.data && r.data.choice != null){ gekozen = true; mijnKeuze = r.data.choice; }
       vraagGezien = s.q_index;
+      tikSec = null; Geluid.sfx('vraag');
       toonVraag(s);
     } else if (!$('#spelerInhoud .raster')) toonVraag(s);
   }
@@ -342,6 +500,7 @@ function toonVraag(s){
 async function kies(idx, i){
   if (gekozen) return;
   markeer(i);
+  Geluid.sfx('kies');
   const {data, error} = await sb.rpc('kerst_submit', {p_id:mijnId, p_q:idx, p_choice:i});
   const h = $('#pHint');
   if (h && (error || !data || !data.ok)) h.textContent = 'Dit antwoord kwam te laat of kon niet worden doorgegeven.';
@@ -356,6 +515,7 @@ function markeer(i){
 }
 function toonUitslag(s, r){
   const juist = r.choice != null && r.choice === s.correct;
+  if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(juist ? 'juist' : (r.choice == null ? 'laat' : 'fout')); }
   const rank = players.findIndex(p => p.id === mijnId) + 1;
   const me = players.find(p => p.id === mijnId);
   mount('#spelerInhoud',
@@ -428,6 +588,7 @@ function renderHost(){
     // automatisch afsluiten: bij tijd op, of zodra iedereen geantwoord heeft
     if (revealVoor !== s.q_index){
       revealVoor = s.q_index; clearTimeout(revealT);
+      tikSec = null; Geluid.sfx('vraag');
       revealT = setTimeout(() => admin('kerst_admin_reveal'), rest*1000 + 800);
     }
     if (n > 0 && s.answered >= n && klaarVoor !== s.q_index){
