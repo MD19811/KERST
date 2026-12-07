@@ -107,6 +107,18 @@
   .podium div{flex:1;max-width:170px;text-align:center;border-radius:14px 14px 0 0;padding:12px 6px;font-weight:800;color:var(--nacht)}
   .podium .p1{background:var(--goud);height:190px}.podium .p2{background:#d5dbe8;height:150px}.podium .p3{background:#cf9a63;height:120px}
   .podium b{display:block;font-family:var(--kop);font-size:1.6rem}
+  .zoek{position:relative;max-width:760px;margin:0 auto;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+  .zoek img{display:block;width:100%;height:auto;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+  .zoek.statisch img{cursor:default}
+  .markering{position:absolute;width:30px;height:30px;transform:translate(-50%,-50%);border:4px solid #fff;border-radius:50%;box-shadow:0 0 0 3px var(--rood),0 0 10px rgba(0,0,0,.6);pointer-events:none}
+  .markering::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--rood)}
+  .markering.ik{border-color:var(--goud)}
+  .markering.klik{width:22px;height:22px;border-width:3px}
+  .markering.doel{aspect-ratio:1/1;height:auto;min-width:34px;border-color:#ff4fd8;box-shadow:0 0 0 3px #fff,0 0 18px #ff4fd8;animation:puls 1s ease-in-out infinite alternate}
+  .markering.doel::after{display:none}
+  .markering .naam{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:4px;background:rgba(16,28,64,.88);color:#fff;font:800 .72rem var(--tekst);padding:1px 6px;border-radius:8px;white-space:nowrap}
+  @keyframes puls{from{transform:translate(-50%,-50%) scale(1)}to{transform:translate(-50%,-50%) scale(1.18)}}
+  @media (prefers-reduced-motion:reduce){.markering.doel{animation:none}}
   .geluid{position:fixed;top:10px;right:10px;z-index:5;display:flex;gap:8px}
   .geluid button{position:relative;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,241,208,.45);background:rgba(16,28,64,.75);color:var(--room);font-size:1.3rem;cursor:pointer;display:grid;place-items:center}
   .geluid button.uit{opacity:.55}
@@ -345,6 +357,21 @@ function bordLijst(rij, mijnId){
       el('span',{class:'pl'}, plaats(i)), el('span',{class:'nm'}, r.name), el('span',{class:'sc'}, r.score + ' pt'))));
 }
 
+function punt(x, y, klasse, naam, doelR){
+  const m = el('div', {class:'markering ' + klasse}, naam ? el('span', {class:'naam'}, naam) : null);
+  m.style.left = (x*100) + '%'; m.style.top = (y*100) + '%';
+  if (doelR) m.style.width = ((doelR*2 + 0.03)*100) + '%';
+  return m;
+}
+function zoekAfbeelding(s, uitslag){
+  const wrap = el('div', {class:'zoek statisch'},
+    el('img', {src:s.q_image, alt:'Zoekafbeelding: drukke markt met veel mensen', draggable:'false'}));
+  if (!uitslag) return wrap;
+  if (s.q_target) wrap.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
+  (s.counts || []).forEach(c => wrap.append(punt(+c.x, +c.y, 'klik', c.n + ' \u00b7 ' + c.p, 0)));
+  return el('div', {}, wrap, el('p', {class:'klein', style:'margin-top:12px'}, 'De roze cirkel is de plek van de Degezelleke.'));
+}
+
 /* sneeuw */
 (function(){
   const c = $('#sneeuw');
@@ -425,6 +452,7 @@ document.addEventListener('click', e => { if (e.target.closest('.btn, .linkknop'
 /* =====================================================================
    SPELER
    ===================================================================== */
+let mijnPunt = null;
 let mijnNaam = '', mijnId = '', gekozen = false, vraagGezien = -1, mijnKeuze = null, rSeq = 0, uitslagGeluid = -1;
 
 async function startSpeler(naam){
@@ -461,12 +489,13 @@ async function renderSpeler(){
     if (vraagGezien !== s.q_index){
       const r = await sb.rpc('kerst_my_result', {p_id:mijnId, p_q:s.q_index});
       if (seq !== rSeq) return;
-      gekozen = false; mijnKeuze = null;
-      if (r.data && r.data.choice != null){ gekozen = true; mijnKeuze = r.data.choice; }
+      gekozen = false; mijnKeuze = null; mijnPunt = null;
+      if (r.data && r.data.x != null){ gekozen = true; mijnPunt = {x:Number(r.data.x), y:Number(r.data.y)}; }
+      else if (r.data && r.data.choice != null){ gekozen = true; mijnKeuze = r.data.choice; }
       vraagGezien = s.q_index;
       tikSec = null; Geluid.sfx('vraag');
       toonVraag(s);
-    } else if (!$('#spelerInhoud .raster')) toonVraag(s);
+    } else if (!$('#spelerInhoud .raster, #spelerInhoud .zoek')) toonVraag(s);
   }
   else if (s.phase === 'reveal'){
     const r = await sb.rpc('kerst_my_result', {p_id:mijnId, p_q:s.q_index});
@@ -483,7 +512,59 @@ async function renderSpeler(){
       el('p',{class:'klein'}, 'Vrolijk kerstfeest! 🎄'));
   }
 }
+function toonZoek(s){
+  const balk = el('i'), tl = el('span');
+  const img = el('img', {src:s.q_image, alt:'Zoekafbeelding: tik op de plek waar je een Degezelleke ziet', draggable:'false'});
+  const wrap = el('div', {class:'zoek'}, img);
+  const hint = el('p', {class:'hint', id:'pHint'}, 'Tik op de afbeelding waar je een Degezelleke ziet. Hoe dichter, hoe meer punten!');
+  const knop = el('button', {class:'btn groen', disabled:'disabled', onclick:() => verstuurZoek(s.q_index, knop)}, 'Bevestig mijn antwoord');
+  let marker = null;
+  const zet = (x, y) => {
+    if (!marker){ marker = punt(x, y, 'ik', null, 0); wrap.append(marker); }
+    marker.style.left = (x*100) + '%'; marker.style.top = (y*100) + '%';
+  };
+  img.addEventListener('click', e => {
+    if (gekozen) return;
+    const r = img.getBoundingClientRect();
+    mijnPunt = {x:Math.min(1, Math.max(0, (e.clientX - r.left)/r.width)), y:Math.min(1, Math.max(0, (e.clientY - r.top)/r.height))};
+    zet(mijnPunt.x, mijnPunt.y); knop.disabled = false;
+  });
+  mount('#spelerInhoud',
+    el('div', {class:'qkop'}, el('span', {}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
+    el('div', {class:'bar'}, balk),
+    el('h2', {class:'vraagtekst'}, s.q_text),
+    wrap,
+    el('div', {class:'actie', style:'margin-top:14px'}, knop),
+    hint);
+  startTimer(balk, tl, s.q_seconds, Math.max(0, resterend()));
+  if (gekozen && mijnPunt){ zet(mijnPunt.x, mijnPunt.y); knop.disabled = true; hint.textContent = 'Antwoord verstuurd! Wachten op de anderen\u2026'; }
+}
+async function verstuurZoek(idx, knop){
+  if (gekozen || !mijnPunt) return;
+  gekozen = true; knop.disabled = true; Geluid.sfx('kies');
+  const h = $('#pHint'); if (h) h.textContent = 'Antwoord verstuurd! Wachten op de anderen\u2026';
+  const {data, error} = await sb.rpc('kerst_submit_spot', {p_id:mijnId, p_q:idx, p_x:mijnPunt.x, p_y:mijnPunt.y});
+  if (h && (error || !data || !data.ok)) h.textContent = 'Dit antwoord kwam te laat of kon niet worden doorgegeven.';
+}
+function toonUitslagZoek(s, r){
+  const pts = r.points || 0, antwoord = r.x != null;
+  if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(pts >= 500 ? 'juist' : (antwoord ? 'fout' : 'laat')); }
+  const rank = players.findIndex(p => p.id === mijnId) + 1;
+  const me = players.find(p => p.id === mijnId);
+  const wrap = zoekAfbeelding(s, false);
+  if (s.q_target) wrap.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
+  if (antwoord) wrap.append(punt(Number(r.x), Number(r.y), 'ik', 'jij', 0));
+  mount('#spelerInhoud',
+    el('div', {class:'groot'}, !antwoord ? 'Te laat! \u23f0' : (pts >= 900 ? 'Raak! \ud83c\udfaf' : (pts >= 500 ? 'Dichtbij! \ud83d\udc4d' : (pts > 0 ? 'Bijna\u2026 \ud83e\udd0f' : 'Mis \ud83d\ude2c')))),
+    el('div', {class:'punten'}, '+' + pts + ' punten'),
+    wrap,
+    el('p', {class:'klein', style:'margin-top:12px'}, 'De roze cirkel is de plek van de Degezelleke.'),
+    el('p', {class:'klein'}, 'Jouw score: ' + me.score + ' \u00b7 plaats ' + rank + ' van ' + players.length),
+    bordLijst(players.slice(0,5), mijnId),
+    el('p', {class:'hint'}, s.q_index === s.total - 1 ? 'Wachten op de eindstand\u2026' : 'Wachten op de volgende vraag\u2026'));
+}
 function toonVraag(s){
+  if (s.q_type === 'spot') return toonZoek(s);
   const balk = el('i'), tl = el('span');
   const raster = el('div',{class:'raster'}, s.q_options.map((o,i) =>
     el('button',{class:'opt c'+i, 'data-i':i, onclick:() => kies(s.q_index, i)},
@@ -514,6 +595,7 @@ function markeer(i){
   const h = $('#pHint'); if (h) h.textContent = 'Antwoord verstuurd! Wachten op de anderen…';
 }
 function toonUitslag(s, r){
+  if (s.q_type === 'spot') return toonUitslagZoek(s, r);
   const juist = r.choice != null && r.choice === s.correct;
   if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(juist ? 'juist' : (r.choice == null ? 'laat' : 'fout')); }
   const rank = players.findIndex(p => p.id === mijnId) + 1;
@@ -580,7 +662,7 @@ function renderHost(){
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
       el('div',{class:'bar'}, balk),
       el('h2',{class:'vraagtekst'}, s.q_text),
-      el('div',{class:'raster'}, s.q_options.map((o,i) =>
+      s.q_type === 'spot' ? zoekAfbeelding(s, false) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i}, el('span',{class:'sym','aria-hidden':'true'}, SYMBOLEN[i]), el('span',{}, o)))),
       el('p',{class:'hint'}, s.answered + ' van ' + n + ' spelers hebben geantwoord'),
       el('div',{class:'actie'}, el('button',{class:'btn', onclick:() => admin('kerst_admin_reveal')}, 'Toon antwoord nu')));
@@ -602,7 +684,7 @@ function renderHost(){
     mount('#hostInhoud', status, fout,
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), el('span',{}, 'Antwoord')),
       el('h2',{class:'vraagtekst'}, s.q_text),
-      el('div',{class:'raster'}, s.q_options.map((o,i) =>
+      s.q_type === 'spot' ? zoekAfbeelding(s, true) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i + (i === s.correct ? ' juist' : ' dim'), 'aria-label': (i === s.correct ? 'Juist antwoord: ' : '') + o},
           el('span',{class:'sym','aria-hidden':'true'}, i === s.correct ? '✓' : SYMBOLEN[i]), el('span',{}, o), el('span',{class:'tel'}, String(s.counts ? s.counts[i] : 0))))),
       el('h3',{style:'text-align:center;margin-top:24px'}, 'Tussenstand'),
