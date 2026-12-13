@@ -109,9 +109,15 @@
   .podium div{flex:1;max-width:170px;text-align:center;border-radius:14px 14px 0 0;padding:12px 6px;font-weight:800;color:var(--nacht)}
   .podium .p1{background:var(--goud);height:190px}.podium .p2{background:#d5dbe8;height:150px}.podium .p3{background:#cf9a63;height:120px}
   .podium b{display:block;font-family:var(--kop);font-size:1.6rem}
-  .zoek{position:relative;max-width:760px;margin:0 auto;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+  #speler,#host{max-width:1700px;padding-left:8px;padding-right:8px}
+  .zoekkader{--hmax:max(calc(var(--vh, 100vh) - var(--res, 260px)), 300px);position:relative;margin:0 auto;width:min(100%, calc(var(--hmax) / var(--asp, .75)))}
+  .zoek{position:relative;overflow:auto;max-height:var(--hmax);border-radius:14px;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.35);-webkit-overflow-scrolling:touch}
+  .zoekbinnen{position:relative;width:100%}
   .zoek img{display:block;width:100%;height:auto;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
   .zoek.statisch img{cursor:default}
+  .zoomknoppen{position:absolute;top:8px;right:8px;z-index:2;display:flex;gap:6px}
+  .zoomknoppen button{width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.75);background:rgba(16,28,64,.82);color:#fff;font:800 1.5rem/1 var(--tekst);cursor:pointer;display:grid;place-items:center;padding:0}
+  .zoomknoppen button:active{transform:scale(.94)}
   .markering{position:absolute;width:30px;height:30px;transform:translate(-50%,-50%);border:4px solid #fff;border-radius:50%;box-shadow:0 0 0 3px var(--rood),0 0 10px rgba(0,0,0,.6);pointer-events:none}
   .markering::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--rood)}
   .markering.ik{border-color:var(--goud)}
@@ -368,13 +374,38 @@ function punt(x, y, klasse, naam, doelR){
   if (doelR) m.style.width = ((doelR*2 + 0.03)*100) + '%';
   return m;
 }
-function zoekAfbeelding(s, uitslag){
-  const wrap = el('div', {class:'zoek statisch'},
-    el('img', {src:s.q_image, alt:'Zoekafbeelding: drukke markt met veel mensen', draggable:'false'}));
-  if (!uitslag) return wrap;
-  if (s.q_target) wrap.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
-  (s.counts || []).forEach(c => wrap.append(punt(+c.x, +c.y, 'klik', c.n + ' \u00b7 ' + c.p, 0)));
-  return el('div', {}, wrap, el('p', {class:'klein', style:'margin-top:12px'}, 'De roze cirkel is de plek van de Degezelleke.'));
+(function(){
+  const z = () => document.documentElement.style.setProperty('--vh', window.innerHeight + 'px');
+  z(); addEventListener('resize', z); addEventListener('orientationchange', z);
+})();
+/* Foto zo groot mogelijk: past binnen het scherm (breedte en hoogte); met + en \u2212 kun je inzoomen en schuiven */
+function zoekKader(s, interactief, res){
+  const img = el('img', {src:s.q_image, alt: interactief ? 'Zoekafbeelding: tik op de plek waar je een Degezelleke ziet' : 'Zoekafbeelding', draggable:'false'});
+  const binnen = el('div', {class:'zoekbinnen'}, img);
+  const wrap = el('div', {class:'zoek' + (interactief ? '' : ' statisch')}, binnen);
+  const kader = el('div', {class:'zoekkader'}, wrap);
+  kader.style.setProperty('--asp', String(s.q_aspect || 0.75));
+  kader.style.setProperty('--res', (res || 260) + 'px');
+  let z = 1;
+  const zoom = n => {
+    n = Math.max(1, Math.min(3.5, n));
+    const cx = (wrap.scrollLeft + wrap.clientWidth/2) / wrap.scrollWidth, cy = (wrap.scrollTop + wrap.clientHeight/2) / wrap.scrollHeight;
+    z = n; binnen.style.width = (n*100) + '%';
+    wrap.scrollLeft = cx * wrap.scrollWidth - wrap.clientWidth/2;
+    wrap.scrollTop = cy * wrap.scrollHeight - wrap.clientHeight/2;
+  };
+  kader.append(el('div', {class:'zoomknoppen'},
+    el('button', {type:'button', 'aria-label':'Inzoomen', onclick:() => zoom(z + 0.75)}, '+'),
+    el('button', {type:'button', 'aria-label':'Uitzoomen', onclick:() => zoom(z - 0.75)}, '\u2212')));
+  kader.img = img; kader.binnen = binnen;
+  return kader;
+}
+function zoekAfbeelding(s, uitslag, res){
+  const kader = zoekKader(s, false, res || 260);
+  if (!uitslag) return kader;
+  if (s.q_target) kader.binnen.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
+  (s.counts || []).forEach(c => kader.binnen.append(punt(+c.x, +c.y, 'klik', c.n + ' \u00b7 ' + c.p, 0)));
+  return el('div', {}, kader, el('p', {class:'klein', style:'margin-top:12px'}, 'De roze cirkel is de plek van de Degezelleke.'));
 }
 
 /* sneeuw */
@@ -525,13 +556,12 @@ async function renderSpeler(){
 }
 function toonZoek(s){
   const balk = el('i'), tl = el('span');
-  const img = el('img', {src:s.q_image, alt:'Zoekafbeelding: tik op de plek waar je een Degezelleke ziet', draggable:'false'});
-  const wrap = el('div', {class:'zoek'}, img);
-  const hint = el('p', {class:'hint', id:'pHint'}, 'Tik op de afbeelding waar je een Degezelleke ziet. Hoe dichter, hoe meer punten!');
+  const kader = zoekKader(s, true, 270), img = kader.img, binnen = kader.binnen;
+  const hint = el('p', {class:'hint', id:'pHint'}, 'Tik op de afbeelding waar je een Degezelleke ziet. Hoe dichter, hoe meer punten!' + (window.innerWidth < 700 ? ' Tip: gebruik + om in te zoomen, of draai je telefoon.' : ''));
   const knop = el('button', {class:'btn groen', disabled:'disabled', onclick:() => verstuurZoek(s.q_index, knop)}, 'Bevestig mijn antwoord');
   let marker = null;
   const zet = (x, y) => {
-    if (!marker){ marker = punt(x, y, 'ik', null, 0); wrap.append(marker); }
+    if (!marker){ marker = punt(x, y, 'ik', null, 0); binnen.append(marker); }
     marker.style.left = (x*100) + '%'; marker.style.top = (y*100) + '%';
   };
   img.addEventListener('click', e => {
@@ -544,7 +574,7 @@ function toonZoek(s){
     el('div', {class:'qkop'}, el('span', {}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
     el('div', {class:'bar'}, balk),
     el('h2', {class:'vraagtekst'}, s.q_text),
-    wrap,
+    kader,
     el('div', {class:'actie', style:'margin-top:14px'}, knop),
     hint);
   startTimer(balk, tl, s.q_seconds, Math.max(0, resterend()));
@@ -562,9 +592,9 @@ function toonUitslagZoek(s, r){
   if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(pts >= 500 ? 'juist' : (antwoord ? 'fout' : 'laat')); }
   const rank = players.findIndex(p => p.id === mijnId) + 1;
   const me = players.find(p => p.id === mijnId);
-  const wrap = zoekAfbeelding(s, false);
-  if (s.q_target) wrap.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
-  if (antwoord) wrap.append(punt(Number(r.x), Number(r.y), 'ik', 'jij', 0));
+  const wrap = zoekAfbeelding(s, false, 230);
+  if (s.q_target) wrap.binnen.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
+  if (antwoord) wrap.binnen.append(punt(Number(r.x), Number(r.y), 'ik', 'jij', 0));
   mount('#spelerInhoud',
     el('div', {class:'groot'}, !antwoord ? 'Te laat! \u23f0' : (pts >= 900 ? 'Raak! \ud83c\udfaf' : (pts >= 500 ? 'Dichtbij! \ud83d\udc4d' : (pts > 0 ? 'Bijna\u2026 \ud83e\udd0f' : 'Mis \ud83d\ude2c')))),
     el('div', {class:'punten'}, '+' + pts + ' punten'),
@@ -686,7 +716,7 @@ function renderHost(){
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
       el('div',{class:'bar'}, balk),
       el('h2',{class:'vraagtekst'}, s.q_text),
-      s.q_type === 'spot' ? zoekAfbeelding(s, false) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
+      s.q_type === 'spot' ? zoekAfbeelding(s, false, 340) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i}, el('span',{class:'sym','aria-hidden':'true'}, SYMBOLEN[i]), el('span',{}, o)))),
       el('p',{class:'hint'}, s.answered + ' van ' + n + ' spelers hebben geantwoord'),
       el('div',{class:'actie'}, el('button',{class:'btn', onclick:() => admin('kerst_admin_reveal')}, 'Toon antwoord nu')));
@@ -708,7 +738,7 @@ function renderHost(){
     mount('#hostInhoud', status, fout,
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), el('span',{}, 'Antwoord')),
       el('h2',{class:'vraagtekst'}, s.q_text),
-      s.q_type === 'spot' ? zoekAfbeelding(s, true) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
+      s.q_type === 'spot' ? zoekAfbeelding(s, true, 260) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i + (i === s.correct ? ' juist' : ' dim'), 'aria-label': (i === s.correct ? 'Juist antwoord: ' : '') + o},
           el('span',{class:'sym','aria-hidden':'true'}, i === s.correct ? '✓' : SYMBOLEN[i]), el('span',{}, o), el('span',{class:'tel'}, String(s.counts ? s.counts[i] : 0))))),
       el('h3',{style:'text-align:center;margin-top:24px'}, 'Tussenstand'),
