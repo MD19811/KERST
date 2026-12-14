@@ -109,7 +109,7 @@
   .podium div{flex:1;max-width:170px;text-align:center;border-radius:14px 14px 0 0;padding:12px 6px;font-weight:800;color:var(--nacht)}
   .podium .p1{background:var(--goud);height:190px}.podium .p2{background:#d5dbe8;height:150px}.podium .p3{background:#cf9a63;height:120px}
   .podium b{display:block;font-family:var(--kop);font-size:1.6rem}
-  #speler,#host{max-width:1700px;padding-left:8px;padding-right:8px}
+  #speler,#host{max-width:1700px;padding-left:8px;padding-right:8px;padding-top:62px}
   .zoekkader{--hmax:max(calc(var(--vh, 100vh) - var(--res, 260px)), 300px);position:relative;margin:0 auto;width:min(100%, calc(var(--hmax) / var(--asp, .75)))}
   .zoek{position:relative;overflow:auto;max-height:var(--hmax);border-radius:14px;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.35);-webkit-overflow-scrolling:touch}
   .zoekbinnen{position:relative;width:100%}
@@ -311,7 +311,7 @@ const Geluid = (() => {
     fase(f){
       duckAan = (f === 'question'); zetMuziekVolume();
       if (f === 'final' && vorigeFase !== 'final') sfx('fanfare');
-      if (f === 'uitleg' && vorigeFase !== 'uitleg') sfx('vraag');
+      if ((f === 'uitleg' || f === 'tussen') && vorigeFase !== f) sfx('vraag');
       vorigeFase = f;
     },
     wisselMuziek(){ muziekAan = !muziekAan; bewaar('kerstquiz-muziek', muziekAan); init(); zetMuziekVolume(); if (ctx){ ctx.resume && ctx.resume(); muziekAan ? startMuziek() : stopMuziek(); } knoppen(); },
@@ -527,6 +527,13 @@ async function renderSpeler(){
       el('div', {style:'text-align:center'}, el('div', {class:'cover'}, el('img', {src:'zoek-een-degezelleke.jpg', alt:'Zoek een Degezelleke en klik op de juiste plek – het grote winter zoekspel'}))),
       el('p', {class:'hint', style:'margin-top:0'}, 'Zoek het Degezelleke en tik op de juiste plek. Hoe dichter je zit, hoe meer punten! De eerste vraag komt eraan\u2026'));
   }
+  else if (s.phase === 'tussen'){
+    vraagGezien = -1; uitslagGeluid = -1;
+    const nog = s.total - s.q_index - 1;
+    mount('#spelerInhoud',
+      el('div', {style:'text-align:center'}, el('div', {class:'cover'}, el('img', {src:s.q_image, alt:'Koers \u2013 het grote winterspel'}))),
+      el('p', {class:'hint', style:'margin-top:0'}, 'Nu volgen ' + nog + ' vragen over de koers. Kies zo snel mogelijk het juiste antwoord: hoe sneller, hoe meer punten!'));
+  }
   else if (s.phase === 'question'){
     if (vraagGezien !== s.q_index){
       const r = await sb.rpc('kerst_my_result', {p_id:mijnId, p_q:s.q_index});
@@ -682,7 +689,7 @@ function renderHost(){
   const n = players.length;
 
   if (s.phase !== 'question'){ revealVoor = -1; klaarVoor = -1; clearTimeout(revealT); }
-  if (s.phase !== 'uitleg'){ clearTimeout(uitlegT); uitlegT = null; }
+  if (s.phase !== 'uitleg' && s.phase !== 'tussen'){ clearTimeout(uitlegT); uitlegT = null; }
 
   if (s.phase === 'lobby'){
     const link = location.origin + location.pathname;
@@ -697,14 +704,16 @@ function renderHost(){
       n ? el('div',{class:'actie',style:'margin-top:8px'}, el('button',{class:'linkknop', onclick:() => { if (confirm('Alle spelers verwijderen?')) admin('kerst_admin_reset', {p_clear:true}); }}, 'Alle spelers wissen')) : null);
   }
 
-  else if (s.phase === 'uitleg'){
+  else if (s.phase === 'uitleg' || s.phase === 'tussen'){
+    const tussen = s.phase === 'tussen';
     const balk = el('i'), tl = el('span');
     const rest = Math.max(0, UITLEG_SEC - (serverNu() - Date.parse(s.q_started_at))/1000);
     mount('#hostInhoud', status, fout,
-      el('div', {class:'qkop'}, el('span', {}, 'Het spel begint\u2026'), tl),
+      el('div', {class:'qkop'}, el('span', {}, tussen ? 'Volgende ronde\u2026' : 'Het spel begint\u2026'), tl),
       el('div', {class:'bar'}, balk),
-      el('div', {style:'text-align:center'}, el('div', {class:'cover kleiner'}, el('img', {src:'zoek-een-degezelleke.jpg', alt:'Zoek een Degezelleke en klik op de juiste plek \u2013 het grote winter zoekspel'}))),
-      el('div', {class:'actie', style:'margin-top:0'}, el('button', {class:'btn groen big', onclick:() => admin('kerst_admin_begin')}, 'Eerste vraag nu starten')));
+      el('div', {style:'text-align:center'}, el('div', {class:'cover kleiner'},
+        el('img', {src: tussen ? s.q_image : 'zoek-een-degezelleke.jpg', alt: tussen ? 'Koers \u2013 het grote winterspel' : 'Zoek een Degezelleke \u2013 het grote winter zoekspel'}))),
+      el('div', {class:'actie', style:'margin-top:0'}, el('button', {class:'btn groen big', onclick:() => admin('kerst_admin_begin')}, tussen ? 'Eerste koersvraag nu starten' : 'Eerste vraag nu starten')));
     startTimer(balk, tl, UITLEG_SEC, rest);
     if (!uitlegT) uitlegT = setTimeout(() => admin('kerst_admin_begin'), rest*1000 + 300);
   }
