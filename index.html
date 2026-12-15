@@ -87,6 +87,7 @@
   .opt.statisch{cursor:default}
   .opt.statisch:active{transform:none;box-shadow:0 5px 0 rgba(0,0,0,.35)}
   .opt .tel{margin-left:auto;font-size:1.1rem;background:rgba(0,0,0,.28);border-radius:999px;padding:2px 12px}
+  .vraagfoto{display:block;max-width:100%;max-height:max(46vh, 280px);width:auto;height:auto;margin:0 auto 16px;border-radius:14px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
   .hint{text-align:center;color:var(--room-dim);margin-top:16px;font-weight:700}
 
   .groot{font-family:var(--kop);font-weight:900;font-size:clamp(2.2rem,9vw,4rem);text-align:center;margin:8px 0}
@@ -529,10 +530,9 @@ async function renderSpeler(){
   }
   else if (s.phase === 'tussen'){
     vraagGezien = -1; uitslagGeluid = -1;
-    const nog = s.total - s.q_index - 1;
     mount('#spelerInhoud',
-      el('div', {style:'text-align:center'}, el('div', {class:'cover'}, el('img', {src:s.q_image, alt:'Koers \u2013 het grote winterspel'}))),
-      el('p', {class:'hint', style:'margin-top:0'}, 'Nu volgen ' + nog + ' vragen over de koers. Kies zo snel mogelijk het juiste antwoord: hoe sneller, hoe meer punten!'));
+      el('div', {style:'text-align:center'}, el('div', {class:'cover'}, el('img', {src:s.q_image, alt:'Aankondiging van de volgende ronde'}))),
+      el('p', {class:'hint', style:'margin-top:0'}, 'Kies zo snel mogelijk het juiste antwoord: hoe sneller, hoe meer punten!'));
   }
   else if (s.phase === 'question'){
     if (vraagGezien !== s.q_index){
@@ -611,6 +611,9 @@ function toonUitslagZoek(s, r){
     bordLijst(players.slice(0,5), mijnId),
     el('p', {class:'hint'}, s.q_index === s.total - 1 ? 'Wachten op de eindstand\u2026' : 'Wachten op de volgende vraag\u2026'));
 }
+function vraagFoto(s){
+  return s.q_image ? el('img', {class:'vraagfoto', src:s.q_image, alt:'Foto bij de vraag'}) : null;
+}
 function toonVraag(s){
   if (s.q_type === 'spot') return toonZoek(s);
   const balk = el('i'), tl = el('span');
@@ -621,6 +624,7 @@ function toonVraag(s){
     el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
     el('div',{class:'bar'}, balk),
     el('h2',{class:'vraagtekst'}, s.q_text),
+    vraagFoto(s),
     raster,
     el('p',{class:'hint', id:'pHint'}, 'Hoe sneller je antwoordt, hoe meer punten!'));
   startTimer(balk, tl, s.q_seconds, Math.max(0, resterend()));
@@ -712,8 +716,8 @@ function renderHost(){
       el('div', {class:'qkop'}, el('span', {}, tussen ? 'Volgende ronde\u2026' : 'Het spel begint\u2026'), tl),
       el('div', {class:'bar'}, balk),
       el('div', {style:'text-align:center'}, el('div', {class:'cover kleiner'},
-        el('img', {src: tussen ? s.q_image : 'zoek-een-degezelleke.jpg', alt: tussen ? 'Koers \u2013 het grote winterspel' : 'Zoek een Degezelleke \u2013 het grote winter zoekspel'}))),
-      el('div', {class:'actie', style:'margin-top:0'}, el('button', {class:'btn groen big', onclick:() => admin('kerst_admin_begin')}, tussen ? 'Eerste koersvraag nu starten' : 'Eerste vraag nu starten')));
+        el('img', {src: tussen ? s.q_image : 'zoek-een-degezelleke.jpg', alt: tussen ? 'Aankondiging van de volgende ronde' : 'Zoek een Degezelleke \u2013 het grote winter zoekspel'}))),
+      el('div', {class:'actie', style:'margin-top:0'}, el('button', {class:'btn groen big', onclick:() => admin('kerst_admin_begin')}, tussen ? 'Eerste vraag van deze ronde starten' : 'Eerste vraag nu starten')));
     startTimer(balk, tl, UITLEG_SEC, rest);
     if (!uitlegT) uitlegT = setTimeout(() => admin('kerst_admin_begin'), rest*1000 + 300);
   }
@@ -725,6 +729,7 @@ function renderHost(){
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), tl),
       el('div',{class:'bar'}, balk),
       el('h2',{class:'vraagtekst'}, s.q_text),
+      s.q_type === 'spot' ? null : vraagFoto(s),
       s.q_type === 'spot' ? zoekAfbeelding(s, false, 340) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i}, el('span',{class:'sym','aria-hidden':'true'}, SYMBOLEN[i]), el('span',{}, o)))),
       el('p',{class:'hint'}, s.answered + ' van ' + n + ' spelers hebben geantwoord'),
@@ -747,6 +752,7 @@ function renderHost(){
     mount('#hostInhoud', status, fout,
       el('div',{class:'qkop'}, el('span',{}, 'Vraag ' + (s.q_index+1) + ' van ' + s.total), el('span',{}, 'Antwoord')),
       el('h2',{class:'vraagtekst'}, s.q_text),
+      s.q_type === 'spot' ? null : vraagFoto(s),
       s.q_type === 'spot' ? zoekAfbeelding(s, true, 260) : el('div',{class:'raster'}, s.q_options.map((o,i) =>
         el('div',{class:'opt statisch c'+i + (i === s.correct ? ' juist' : ' dim'), 'aria-label': (i === s.correct ? 'Juist antwoord: ' : '') + o},
           el('span',{class:'sym','aria-hidden':'true'}, i === s.correct ? '✓' : SYMBOLEN[i]), el('span',{}, o), el('span',{class:'tel'}, String(s.counts ? s.counts[i] : 0))))),
