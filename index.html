@@ -526,7 +526,7 @@ async function renderSpeler(){
     vraagGezien = -1; uitslagGeluid = -1;
     mount('#spelerInhoud',
       el('div', {style:'text-align:center'}, el('div', {class:'cover'}, el('img', {src:'zoek-een-degezelleke.jpg', alt:'Zoek een Degezelleke en klik op de juiste plek – het grote winter zoekspel'}))),
-      el('p', {class:'hint', style:'margin-top:0'}, 'Zoek het Degezelleke en tik op de juiste plek. Hoe dichter je zit, hoe meer punten! De eerste vraag komt eraan\u2026'));
+      el('p', {class:'hint', style:'margin-top:0'}, 'Zoek het Degezelleke en tik op de juiste plek. Hoe dichter je zit en hoe sneller je tikt, hoe meer punten! De eerste vraag komt eraan\u2026'));
   }
   else if (s.phase === 'tussen'){
     vraagGezien = -1; uitslagGeluid = -1;
@@ -564,7 +564,7 @@ async function renderSpeler(){
 function toonZoek(s){
   const balk = el('i'), tl = el('span');
   const kader = zoekKader(s, true, 270), img = kader.img, binnen = kader.binnen;
-  const hint = el('p', {class:'hint', id:'pHint'}, 'Tik op de afbeelding waar je een Degezelleke ziet. Hoe dichter, hoe meer punten!' + (window.innerWidth < 700 ? ' Tip: gebruik + om in te zoomen, of draai je telefoon.' : ''));
+  const hint = el('p', {class:'hint', id:'pHint'}, 'Tik op de afbeelding waar je een Degezelleke ziet. Hoe dichter en hoe sneller, hoe meer punten!' + (window.innerWidth < 700 ? ' Tip: gebruik + om in te zoomen, of draai je telefoon.' : ''));
   const knop = el('button', {class:'btn groen', disabled:'disabled', onclick:() => verstuurZoek(s.q_index, knop)}, 'Bevestig mijn antwoord');
   let marker = null;
   const zet = (x, y) => {
@@ -596,14 +596,20 @@ async function verstuurZoek(idx, knop){
 }
 function toonUitslagZoek(s, r){
   const pts = r.points || 0, antwoord = r.x != null;
-  if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(pts >= 500 ? 'juist' : (antwoord ? 'fout' : 'laat')); }
+  // nauwkeurigheid (los van snelheid) om de uitslagtekst te bepalen; zelfde formule als op de server
+  let acc = 0;
+  if (antwoord && s.q_target){
+    const dx = Number(r.x) - Number(s.q_target.x), dy = (Number(r.y) - Number(s.q_target.y)) * Number(s.q_aspect || 1);
+    acc = Math.pow(Math.max(0, 1 - Math.max(0, Math.sqrt(dx*dx + dy*dy) - Number(s.q_target.r)) / 0.45), 2);
+  }
+  if (uitslagGeluid !== s.q_index){ uitslagGeluid = s.q_index; Geluid.sfx(acc >= 0.5 ? 'juist' : (antwoord ? 'fout' : 'laat')); }
   const rank = players.findIndex(p => p.id === mijnId) + 1;
   const me = players.find(p => p.id === mijnId);
   const wrap = zoekAfbeelding(s, false, 230);
   if (s.q_target) wrap.binnen.append(punt(+s.q_target.x, +s.q_target.y, 'doel', null, +s.q_target.r));
   if (antwoord) wrap.binnen.append(punt(Number(r.x), Number(r.y), 'ik', 'jij', 0));
   mount('#spelerInhoud',
-    el('div', {class:'groot'}, !antwoord ? 'Te laat! \u23f0' : (pts >= 900 ? 'Raak! \ud83c\udfaf' : (pts >= 500 ? 'Dichtbij! \ud83d\udc4d' : (pts > 0 ? 'Bijna\u2026 \ud83e\udd0f' : 'Mis \ud83d\ude2c')))),
+    el('div', {class:'groot'}, !antwoord ? 'Te laat! \u23f0' : (acc >= 0.9 ? 'Raak! \ud83c\udfaf' : (acc >= 0.5 ? 'Dichtbij! \ud83d\udc4d' : (acc > 0 ? 'Bijna\u2026 \ud83e\udd0f' : 'Mis \ud83d\ude2c')))),
     el('div', {class:'punten'}, '+' + pts + ' punten'),
     wrap,
     el('p', {class:'klein', style:'margin-top:12px'}, 'De roze cirkel is de plek van de Degezelleke.'),
